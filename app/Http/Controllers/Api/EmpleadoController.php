@@ -380,7 +380,7 @@ class EmpleadoController extends Controller
         if (!$this->isAdmin()) {
             return response()->json([
                 'status' => 403,
-                'message' => 'No tienes permiso para crear empleados',
+                'message' => 'No tienes permiso  para crear empleados',
             ], 403);
         }
 
