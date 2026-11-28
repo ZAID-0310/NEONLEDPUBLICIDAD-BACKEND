@@ -375,8 +375,8 @@ class EmpleadoController extends Controller
         }
     }
 
-    public function create(StoreEmpleadoRequest $request)
-    {
+    public function create(StoreEmpleadoRequest $request)//El guardado y el envío del empleado se deben manejar por separado. Antes: el guardado se confirma antes de enviar el correo. Si el correo fallaba, el empleado ya existe, pero el servidor devolvía un error 500. La interfaz podía interpretar ese error como “no se creó” y volver a enviar el formulario; el segundo intento entonces encontraba el correo ya registrado y devolvía 422. 
+    {                                               //Al manejar cada resultado por separado, la respuesta puede indicar: “Empleado creado, correo no enviado”. Así no se repite el alta. Más adelante, se puede reintentar el correo —idealmente con una cola— sin volver a crear al empleado.
         if (!$this->isAdmin()) {
             return response()->json([
                 'status' => 403,
@@ -414,16 +414,39 @@ class EmpleadoController extends Controller
                 return compact('user', 'empleado', 'password');
             });
 
-            Mail::to($result['user']->email)
-                ->send(new CredencialesEmpleadoMail($result['user'], $result['password']));
+            $emailEnviado = true;
+
+            try {
+                Mail::to($result['user']->email)
+                    ->send(new CredencialesEmpleadoMail($result['user'], $result['password']));
+            } catch (\Throwable $mailError) {
+                $emailEnviado = false;
+
+                Log::error('Empleado creado, pero no se pudo enviar el correo de credenciales', [
+                    'empleado_id' => $result['empleado']->id_empleado,
+                    'email' => $result['user']->email,
+                    'message' => $mailError->getMessage(),
+                    'file' => $mailError->getFile(),
+                    'line' => $mailError->getLine(),
+                ]);
+            }
 
             return response()->json([
                 'status' => 200,
-                'message' => 'Empleado creado correctamente',
+                'message' => $emailEnviado
+                    ? 'Empleado creado correctamente'
+                    : 'Empleado creado, pero no se pudo enviar el correo de credenciales',
+                'email_enviado' => $emailEnviado,
                 'user' => $result['user'],
                 'empleado' => $result['empleado'],
             ], 201);
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
+            Log::error('Error al crear empleado', [
+                'message' => $e->getMessage(),
+                'file' => $e->getFile(),
+                'line' => $e->getLine(),
+            ]);
+
             return response()->json([
                 'status' => 500,
                 'message' => 'Error al crear empleado',
