@@ -394,21 +394,55 @@ class AuthController extends Controller
         ]
     )]
     public function me(Request $request)
-    {
-        $user     = $request->user();
-        $empleado = $user->empleado;
-        $rol      = $empleado ? $empleado->rol : null;
+{
+    $user = $request->user();
+    $user->load(['empleado.rol', 'cliente']); 
 
-        $permisos = $rol ? $rol->permisos->pluck('slug')->toArray() : [];
-
-        return response()->json([
-            'user'      => $user,
-            'empleado'  => $empleado,
-            'rol'       => $rol ? $rol->nombre : null,
-            'abilities' => $user->currentAccessToken()->abilities,
-            'permisos'  => $permisos,
-        ]);
+    $roleId = null;
+    $roleObject = null;
+    $tipoUsuario = 'desconocido';
+    if ($user->empleado && $user->empleado->id_rol) {
+        $roleId = $user->empleado->id_rol;
+        $roleObject = Rol::find($roleId);
+        $tipoUsuario = 'empleado';
+    } 
+    else if ($user->cliente && $user->cliente->id_rol) {
+        $roleId = $user->cliente->id_rol;
+        $roleObject = Rol::with('permisos')->find($roleId);
+        $tipoUsuario = 'cliente';
     }
+    $rolData = null;
+    $permisos = [];
+
+    if ($roleObject) {
+        $rolData = [
+            'id_rol' => $roleId,
+            'nombre' => $roleObject->nombre,
+        ];
+
+        if ($roleObject->relationLoaded('permisos') || isset($roleObject->permisos)) {
+             $permisos = $roleObject->permisos->pluck('slug')->toArray();
+        }
+    }
+
+    $responseDataUser = $user->replicate();
+    $userData = $user->toArray();
+
+    if ($tipoUsuario !== 'empleado') {
+       unset($userData['empleado']);
+    } 
+    else {
+    }
+    if ($tipoUsuario !== 'cliente') {
+        unset($userData['cliente']);
+    }
+    return response()->json([
+        'user'      => $userData,        
+        'rol'       => $rolData,        
+        'abilities' => $user->currentAccessToken()?->abilities ?? [],
+        'permisos'  => $permisos,
+    ]);
+}
 
     #[OA\Post(
         path: '/api/change-password',
