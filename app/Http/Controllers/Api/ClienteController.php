@@ -45,75 +45,77 @@ class ClienteController extends Controller
         return $password;
     }
 
-    public function create(
+    public function create(//El error era que, al crear un cliente, el proceso ejecutaba la creación en la base de datos y el envío del correo dentro de una misma operación.
+
+                                //Si el correo fallaba, el método devolvía directamente HTTP 500. Además, hacía DB::rollBack(), por lo que se revertía la creación del usuario y del cliente aunque todo lo demás hubiera sido correcto.
+
+                                //Ahora separa ambos casos
         // Request $request
         StoreClienteRequest $request
     ) {
         try {
-            /*
-            $validate = Validator::make($request->all(), [
-                "nombre" => "required|string|max:191",
-                "apellido" => "required|string|max:191",
-                "email" => "required|email|unique:users|unique:clientes",
-                "telefono" => "required|string|max:14",
-                "distrito" => "nullable|string|max:191",
-            ], [
-                'email.unique' => 'El correo electrónico ya está en uso por otro cliente, porfavor ingrese otro correo',
-            ]);
-
-            if ($validate->fails()) {
-                return response()->json([
-                    "status" => 400,
-                    "message" => "Error al intentar crear cliente",
-                    "errors" => $validate->errors()
-                ], 400);
-            }
-            */
             $data = $request->validated();
 
-            DB::beginTransaction();
+            $result = DB::transaction(function () use ($data) {
+                $generatedPassword = $this->createPassword($data['nombre'], $data['apellido']);
 
-            // $generatedPassword = $this->createPassword($request->nombre, $request->apellido);
-            $generatedPassword = $this->createPassword($data['nombre'], $data['apellido']);
+                $user = User::create([
+                    'name'     => $data['nombre'] . ' ' . $data['apellido'],
+                    'email'    => $data['email'],
+                    'password' => $generatedPassword,
+                ]);
 
-            $user = User::create([
-                'name'     => $data['nombre'] . ' ' . $data['apellido'],
-                'email'    => $data['email'],
-                'password' => $generatedPassword,
-            ]);
+                $rol = Rol::where('nombre', 'cliente')->firstOrFail();
 
-            $rol = Rol::where('nombre', 'cliente')->firstOrFail();
+                $customer = Cliente::create([
+                    'nombre'   => $data['nombre'],
+                    'apellido' => $data['apellido'],
+                    'email'    => $data['email'],
+                    'telefono' => $data['telefono'],
+                    'distrito' => $data['distrito'] ?? null,
+                    'id_user'  => $user->id,
+                    'id_rol'   => $rol->id_rol,
+                ]);
 
-            $customer = Cliente::create([
-                'nombre'   => $data['nombre'],
-                'apellido' => $data['apellido'],
-                'email'    => $data['email'],
-                'telefono' => $data['telefono'],
-                'distrito' => $data['distrito'] ?? null,
-                'id_user'  => $user->id,
-                // "id_rol" => Rol::where('nombre', 'cliente')->first()->id_rol
-                'id_rol' => $rol->id_rol,
-            ]);
+                return compact('user', 'customer', 'generatedPassword');
+            });
 
-            /**
-             * Enviar correo de confirmación de creación de cuenta y contraseña
-             * Se reutiliza el mail de empleados
-             */
-            Mail::to($user->email)->send(new CredencialesEmpleadoMail($user, $generatedPassword));
-            DB::commit();
+            $emailEnviado = true;
+
+            try {
+                Mail::to($result['user']->email)
+                    ->send(new CredencialesEmpleadoMail($result['user'], $result['generatedPassword']));
+            } catch (\Throwable $mailError) {
+                $emailEnviado = false;
+
+                Log::error('Cliente creado, pero no se pudo enviar el correo de credenciales', [
+                    'cliente_id' => $result['customer']->id,
+                    'email' => $result['user']->email,
+                    'message' => $mailError->getMessage(),
+                    'file' => $mailError->getFile(),
+                    'line' => $mailError->getLine(),
+                ]);
+            }
 
             return response()->json([
                 'status'  => 201,
-                'message' => 'Cliente creado exitosamente',
-                'cliente' => $customer,
+                'message' => $emailEnviado
+                    ? 'Cliente creado exitosamente'
+                    : 'Cliente creado, pero no se pudo enviar el correo de credenciales',
+                'email_enviado' => $emailEnviado,
+                'cliente' => $result['customer'],
             ], 201);
-        } catch (\Exception $e) {
-            DB::rollBack();
+        } catch (\Throwable $e) {
+            Log::error('Error al crear cliente', [
+                'message' => $e->getMessage(),
+                'file' => $e->getFile(),
+                'line' => $e->getLine(),
+            ]);
 
             return response()->json([
                 'status'  => 500,
                 'message' => 'Error al crear cliente',
-                'error'   => $e->getMessage(),
+                'error'   => config('app.debug') ? $e->getMessage() : 'Error interno',
             ], 500);
         }
     }
