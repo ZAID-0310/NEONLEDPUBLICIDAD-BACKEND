@@ -91,34 +91,46 @@ class CardController extends Controller
      * @param  Request                       $request - Parámetros: q (query), type (public|dashboard)
      * @return \Illuminate\Http\JsonResponse
      */
-    public function search(Request $request)
+public function search(Request $request)
     {
         try {
             $query = $request->input('q', '');
             $type  = $request->input('type', 'public');
 
-            // Validar mínimo 3 caracteres
             if (strlen(trim($query)) < 3) {
                 return response()->json([], 200);
             }
 
-            // Crear clave de cache única basada en la búsqueda normalizada
             $cacheKey = "card_search_{$type}_" . md5(strtolower(trim($query)));
 
-            // Cache de 60 segundos para evitar consultas repetidas
             $results = Cache::remember($cacheKey, 60, function () use ($query, $type) {
-                $baseQuery = Card::with(['blog.head', 'empleado'])
-                    ->select('id_card', 'titulo', 'descripcion', 'public_image',
-                        'url_image', 'id_plantilla', 'id_blog', 'id_empleado',
-                        'estado_publicacion');
+                $relations = ['blog.head'];
 
-                // Si es búsqueda pública, solo retornar cards publicados
+                if ($type === 'public') {
+                    // En búsqueda pública solo exponer nombre, apellido y avatar (sin DNI, email ni teléfono)
+                    $relations[] = 'empleado:id_empleado,nombre,apellido,imagen_perfil_url';
+                } else {
+                    // En dashboard limitar igualmente los campos sensibles innecesarios
+                    $relations[] = 'empleado:id_empleado,nombre,apellido,imagen_perfil_url,id_rol,estado';
+                }
+
+                $baseQuery = Card::with($relations)
+                    ->select(
+                        'id_card',
+                        'titulo',
+                        'descripcion',
+                        'public_image',
+                        'url_image',
+                        'id_plantilla',
+                        'id_blog',
+                        'id_empleado',
+                        'estado_publicacion'
+                    );
+
                 if ($type === 'public') {
                     $baseQuery->where('estado_publicacion', true);
                 }
 
-                // Búsqueda por título O descripción (ambas con índices)
-                // LIKE con % al inicio es lento, pero con índices es aceptable
                 $searchTerm = "%{$query}%";
                 $baseQuery->where(function ($q) use ($searchTerm) {
                     $q->where('titulo', 'like', $searchTerm)
@@ -126,7 +138,7 @@ class CardController extends Controller
                 });
 
                 return $baseQuery->orderBy('id_card', 'asc')
-                    ->limit(10)  // Máximo 10 resultados
+                    ->limit(10)
                     ->get();
             });
 
