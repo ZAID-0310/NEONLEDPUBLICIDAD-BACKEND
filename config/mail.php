@@ -44,7 +44,7 @@ return [
             'port'         => env('MAIL_PORT', 2525),
             'username'     => env('MAIL_USERNAME'),
             'password'     => env('MAIL_PASSWORD'),
-            'timeout'      => null,
+            'timeout'      => env('MAIL_TIMEOUT', 30),//limita a 30 segundos la espera de la conexión SMTP, para que un servidor lento o que no responda no deje el envío esperando indefinidamente.
             'local_domain' => env('MAIL_EHLO_DOMAIN', parse_url(env('APP_URL', 'http://localhost'), PHP_URL_HOST)),
         ],
 
