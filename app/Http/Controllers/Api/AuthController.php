@@ -397,7 +397,16 @@ class AuthController extends Controller
     {
         $user     = $request->user();
         $empleado = $user->empleado;
-        $rol      = $empleado ? $empleado->rol : null;
+        $cliente  = $user->cliente;
+
+        // El rol puede estar asociado al empleado o al cliente.
+        if ($empleado && $empleado->rol) {
+            $rol = $empleado->rol;
+        } elseif ($cliente && $cliente->rol) {
+            $rol = $cliente->rol;
+        } else {
+            $rol = null;
+        }
 
         $permisos = $rol ? $rol->permisos->pluck('slug')->toArray() : [];
 
