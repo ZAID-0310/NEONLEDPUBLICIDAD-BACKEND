@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\CambiarEstadoEmpleadoRequest;
 use App\Http\Requests\StoreEmpleadoRequest;
 use App\Http\Requests\UpdateEmpleadoPasswordRequest;
 use App\Http\Requests\UpdateEmpleadoProfileImageRequest;
@@ -29,10 +30,10 @@ class EmpleadoController extends Controller
     {
         $user = Auth::user();
         if (!$user) return false;
-        
+
         $empleado = Empleado::with('rol')->where('id_user', $user->id)->first();
         if (!$empleado) return false;
-        
+
         return strtolower($empleado->rol->nombre) === 'administrador';
     }
 
@@ -116,7 +117,7 @@ class EmpleadoController extends Controller
             $emailExists = Empleado::where('email', $data['email'])
                 ->where('id_empleado', '!=', $empleado->id_empleado)
                 ->exists();
-            
+
             if ($emailExists) {
                 return response()->json([
                     'status'  => 422,
@@ -124,7 +125,7 @@ class EmpleadoController extends Controller
                 ], 422);
             }
             $updateData['email'] = $data['email'];
-            
+
             // Actualizar también el email del usuario asociado
             $user->email = $data['email'];
             $user->save();
@@ -355,6 +356,7 @@ class EmpleadoController extends Controller
                     'dni' => $empleado->dni,
                     'telefono' => $empleado->telefono,
                     'rol' => $empleado->rol->nombre,
+                    'estado' => (bool) $empleado->estado,
                 ];
             });
 
@@ -373,12 +375,12 @@ class EmpleadoController extends Controller
         }
     }
 
-    public function create(StoreEmpleadoRequest $request)
-    {
+    public function create(StoreEmpleadoRequest $request)//El guardado y el envío del empleado se deben manejar por separado. Antes: el guardado se confirma antes de enviar el correo. Si el correo fallaba, el empleado ya existe, pero el servidor devolvía un error 500. La interfaz podía interpretar ese error como “no se creó” y volver a enviar el formulario; el segundo intento entonces encontraba el correo ya registrado y devolvía 422. 
+    {                                               //Al manejar cada resultado por separado, la respuesta puede indicar: “Empleado creado, correo no enviado”. Así no se repite el alta. Más adelante, se puede reintentar el correo —idealmente con una cola— sin volver a crear al empleado.
         if (!$this->isAdmin()) {
             return response()->json([
                 'status' => 403,
-                'message' => 'No tienes permiso para crear empleados',
+                'message' => 'No tienes permiso  para crear empleados',
             ], 403);
         }
 
@@ -406,21 +408,45 @@ class EmpleadoController extends Controller
                     'telefono' => $data['telefono'] ?? null,
                     'id_user' => $user->id,
                     'id_rol' => $data['id_rol'],
+                    'estado' => true,
                 ]);
 
                 return compact('user', 'empleado', 'password');
             });
 
-            Mail::to($result['user']->email)
-                ->send(new CredencialesEmpleadoMail($result['user'], $result['password']));
+            $emailEnviado = true;
+
+            try {
+                Mail::to($result['user']->email)
+                    ->send(new CredencialesEmpleadoMail($result['user'], $result['password']));
+            } catch (\Throwable $mailError) {
+                $emailEnviado = false;
+
+                Log::error('Empleado creado, pero no se pudo enviar el correo de credenciales', [
+                    'empleado_id' => $result['empleado']->id_empleado,
+                    'email' => $result['user']->email,
+                    'message' => $mailError->getMessage(),
+                    'file' => $mailError->getFile(),
+                    'line' => $mailError->getLine(),
+                ]);
+            }
 
             return response()->json([
                 'status' => 200,
-                'message' => 'Empleado creado correctamente',
+                'message' => $emailEnviado
+                    ? 'Empleado creado correctamente'
+                    : 'Empleado creado, pero no se pudo enviar el correo de credenciales',
+                'email_enviado' => $emailEnviado,
                 'user' => $result['user'],
                 'empleado' => $result['empleado'],
             ], 201);
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
+            Log::error('Error al crear empleado', [
+                'message' => $e->getMessage(),
+                'file' => $e->getFile(),
+                'line' => $e->getLine(),
+            ]);
+
             return response()->json([
                 'status' => 500,
                 'message' => 'Error al crear empleado',
@@ -601,6 +627,39 @@ class EmpleadoController extends Controller
         return response()->json([
             'status' => 200,
             'message' => 'Contraseña actualizada correctamente',
+        ]);
+    }
+
+    public function cambiarEstado(CambiarEstadoEmpleadoRequest $request, int $id)
+    {
+        if (!$this->isAdmin()) {
+            return response()->json([
+                'status' => 403,
+                'message' => 'No tienes permiso para cambiar el estado de empleados',
+            ], 403);
+        }
+
+        $empleado = Empleado::where('id_empleado', $id)->first();
+
+        if (!$empleado) {
+            return response()->json([
+                'status' => 404,
+                'message' => 'Empleado no encontrado',
+            ], 404);
+        }
+
+        $estado = $request->boolean('estado');
+        $empleado->update(['estado' => $estado]);
+
+        return response()->json([
+            'status' => 200,
+            'message' => $estado
+                ? 'Empleado activado correctamente'
+                : 'Empleado desactivado correctamente',
+            'data' => [
+                'id_empleado' => $empleado->id_empleado,
+                'estado'      => $empleado->estado,
+            ],
         ]);
     }
 
