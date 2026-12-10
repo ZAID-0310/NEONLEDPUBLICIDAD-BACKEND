@@ -53,6 +53,9 @@ return [
 
     'url' => env('APP_URL', 'http://localhost:8000'),
 
+    // URL base del frontend utilizada por los enlaces y la configuración CORS.
+    'frontend_url' => env('FRONTEND_URL', 'https://ledneonpublicidad.com'),
+
     /*
     |--------------------------------------------------------------------------
     | Application Timezone
