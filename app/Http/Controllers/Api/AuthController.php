@@ -334,20 +334,13 @@ class AuthController extends Controller
             return response()->json(['message' => $validator->errors()->first()], 400);
         }
 
-        Log::info('Token recibido: ' . $request->token);
-
+        // Normalizamos el token para validar mayúsculas y minúsculas sin registrar su valor.
         $tokenUser = DB::table('password_reset_tokens')
             ->whereRaw('LOWER(token) = ?', [strtolower($request->token)])
             ->first();
 
         if (! $tokenUser) {
-            $exactToken = DB::table('password_reset_tokens')
-                ->where('token', $request->token)
-                ->first();
-
-            Log::info('Token no encontrado. Tokens disponibles: ' .
-                json_encode(DB::table('password_reset_tokens')->pluck('token')->toArray()));
-
+            // No exponemos ni registramos tokens almacenados en el log o la respuesta.
             return response()->json([
                 'status'  => 'error',
                 'message' => 'Token inválido o expirado',
