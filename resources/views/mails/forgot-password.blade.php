@@ -229,7 +229,7 @@
                     Para restablecer tu contraseña, haz clic en el botón de abajo:
                 </div>
 
-                <a href="{{ url('https://ledneonpublicidad.com/login/res?token=' . $token) }}" class="cta-button">
+                <a href="{{ rtrim(config('app.frontend_url'), '/') . '/login/res?' . http_build_query(['token' => $token]) }}" class="cta-button">
                     Restablecer contraseña
                 </a>
             </div>
