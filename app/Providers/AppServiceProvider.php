@@ -49,5 +49,11 @@ class AppServiceProvider extends ServiceProvider
                 Limit::perMinute(3)->by($request->input('email')),
             ];
         });
+
+        RateLimiter::for('modales-publicos', function (Request $request) {
+            return Limit::perMinute(10)->by($request->ip());
+        });
+        
+
     }
 }
