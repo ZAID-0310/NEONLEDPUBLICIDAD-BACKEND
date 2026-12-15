@@ -45,7 +45,9 @@ Route::post('/update_password', [AuthController::class, 'updatePassword'])->midd
 
 Route::post('/contactanos', [ContactanosController::class, 'create']);
 Route::post('/reclamaciones', [ReclamacionesController::class, 'create']);
-Route::post('/modales', [ModalesController::class, 'create']);
+
+Route::post('/modales', [ModalesController::class, 'create'])
+->middleware('throttle:modales-publicos');
 
 // Cloudinary webhook (public)
 Route::post('/cloudinary/webhook', [CloudinaryController::class, 'webhook']);
@@ -192,6 +194,7 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/modales', [ModalesController::class, 'get']);
         Route::get('/modales/{id}', [ModalesController::class, 'getById']);
         Route::get('/modales/modals_emails_wats/{id}', [ModalesController::class, 'getSendModales']);
+        
     });
 
     Route::middleware('permission:enviar-mensajes')->group(function () {
