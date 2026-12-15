@@ -45,6 +45,8 @@ Route::post('/update_password', [AuthController::class, 'updatePassword'])->midd
 
 Route::post('/contactanos', [ContactanosController::class, 'create']);
 Route::post('/reclamaciones', [ReclamacionesController::class, 'create']);
+// Permite crear modales desde el frontend sin requerir autenticacion.
+Route::post('/modales', [ModalesController::class, 'create']);
 
 Route::post('/modales', [ModalesController::class, 'create'])
 ->middleware('throttle:modales-publicos');
