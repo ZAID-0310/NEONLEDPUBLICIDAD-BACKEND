@@ -45,6 +45,8 @@ Route::post('/update_password', [AuthController::class, 'updatePassword'])->midd
 
 Route::post('/contactanos', [ContactanosController::class, 'create']);
 Route::post('/reclamaciones', [ReclamacionesController::class, 'create']);
+// Permite crear modales desde el frontend sin requerir autenticacion.
+Route::post('/modales', [ModalesController::class, 'create']);
 
 
 // Cloudinary webhook (public)
@@ -192,7 +194,6 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/modales', [ModalesController::class, 'get']);
         Route::get('/modales/{id}', [ModalesController::class, 'getById']);
         Route::get('/modales/modals_emails_wats/{id}', [ModalesController::class, 'getSendModales']);
-        Route::post('/modales', [ModalesController::class, 'create']);
     });
 
     Route::middleware('permission:enviar-mensajes')->group(function () {
