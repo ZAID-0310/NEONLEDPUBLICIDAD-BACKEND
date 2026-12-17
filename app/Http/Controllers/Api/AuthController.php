@@ -259,67 +259,39 @@ class AuthController extends Controller
         ]);
     }
 
-    public function forgotPassword(
-        // Request $request
-        ForgotPasswordRequest $request
-    ) {
-        /*
-        $request->validate([
-            'email' => 'required|email',
-        ]);
+    public function forgotPassword( ForgotPasswordRequest $request) 
+    {
 
-        $user = User::where('email', $request->email)->first();
-
-        if (!$user) {
-            return response()->json([
-                'status' => 'error',
-                'message' => 'El usuario no existe'
-            ], 404);
-        }
-
-        $token = Str::random(60);
-
-        DB::table('password_reset_tokens')->updateOrInsert(
-            ['email' => $user->email],
-            [
-                'token' => $token,
-                'created_at' => now()
-            ]
-        );
-
-        Mail::to($user->email)->send(new ForgotPassword($user, $token));
-
-        return response()->json([
-            'status' => 'success',
-            'message' => 'Token de restablecimiento de contraseña enviado'
-        ]);
-        */
         $data = $request->validated();
 
-        $user = User::where('email', $data['email'])->first();
+        $email = strtolower(trim($data['email']));
 
-        if (! $user) {
-            return response()->json([
-                'status'  => 'error',
-                'message' => 'El usuario no existe',
-            ], 404);
-        }
+        $user = User::where('email', $email)->first();
 
-        $token = Str::random(60);
+        if ($user) {
+            $plainToken = Str::random(60);
 
-        DB::table('password_reset_tokens')->updateOrInsert(
+            DB::table('password_reset_tokens')->updateOrInsert(
             ['email' => $user->email],
             [
-                'token'      => $token,
+                'token'      => hash('sha256', $plainToken),
                 'created_at' => now(),
             ]
-        );
+            );
 
-        Mail::to($user->email)->send(new ForgotPassword($user, $token));
+            try {
+            Mail::to($user->email)->send(new ForgotPassword($user, $plainToken));
+        } catch (\Throwable $e) {
+            \Log::error('Error enviando correo de restablecimiento', [
+                'email' => $user->email,
+                'error' => $e->getMessage(),
+            ]);
+        }
+    }
 
         return response()->json([
             'status'  => 'success',
-            'message' => 'Token de restablecimiento de contraseña enviado',
+            'message' => 'Si el correo existe en nuestro sistema, te enviamos un enlace para restablecer tu contraseña.',
         ]);
     }
 
