@@ -13,6 +13,8 @@ class MailService extends Mailable
 {
     use Queueable, SerializesModels;
 
+    private const WHATSAPP_LINK = 'https://wa.me/51994078320?text=Hola%2C%20quisiera%20m%C3%A1s%20informaci%C3%B3n%20de%20sus%20productos';
+
     public int $number_message;
 
     public $data;
@@ -40,6 +42,12 @@ class MailService extends Mailable
             throw new \Exception('Fallo al construir MailService. Contenido no encontrado en: ' . $configPath);
         }
 
+        $message = $this->prepareWhatsappLinks($mail_content['message']);
+        $extraMessage = $mail_content['extra'] ?? null;
+        if (is_string($extraMessage)) {
+            $extraMessage = $this->prepareWhatsappLinks($extraMessage);
+        }
+
         $image = null;
         if (! empty($mail_content['image'])) {
             $image = config('app.url') . $mail_content['image'];
@@ -49,11 +57,33 @@ class MailService extends Mailable
             ->view('mails.modal')
             ->with([
                 'data'          => $this->data,
-                'send_message'  => $mail_content['message'],
+                'send_message'  => $message,
                 'title'         => $mail_content['title'] ?? $mail_content['subject'],
                 'image'         => $image,
-                'extra_message' => $mail_content['extra'] ?? null,
+                'extra_message' => $extraMessage,
             ]);
+    }
+
+    private function prepareWhatsappLinks(string $message): string
+    {
+        // Evita que el cliente de correo convierta el número en un enlace de llamada.
+        $message = str_replace('https://wa.me/+51994078320', 'https://wa.me/51994078320', $message);
+
+        if (stripos($message, 'WhatsApp') === false) {
+            return $message;
+        }
+
+        $linkedMessage = preg_replace_callback(
+            '/(\+51\s+994\s+078\s+320|994\s+078\s+320)(?![^<]*<\/a>)/i', // Enlaza los numeros visibles en los mensajes de WhatsApp.
+            fn (array $matches): string => '<a href="' . self::WHATSAPP_LINK . '">' . $matches[1] . '</a>',
+            $message
+        );
+
+        if ($linkedMessage === null) {
+            throw new \RuntimeException('No se pudieron preparar los enlaces de WhatsApp del correo.');
+        }
+
+        return $linkedMessage;
     }
 
     private function resolveMailContent(): ?array

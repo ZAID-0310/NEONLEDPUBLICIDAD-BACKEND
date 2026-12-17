@@ -21,8 +21,8 @@ class StoreBlogHeadRequest extends FormRequest
             'url_image'         => 'nullable|string',
             'alt'               => 'nullable|string|min:60|max:120',
             'title'             => 'nullable|string|min:50|max:70',
-            'meta_title'        => 'nullable|string|min:50|max:60',
-            'meta_descripcion'  => 'nullable|string|min:150|max:160',
+            'meta_title'        => 'nullable|string|max:50',
+            'meta_descripcion'  => 'nullable|string|max:150',
         ];
     }
 }
