@@ -141,7 +141,9 @@ class ModalesController extends Controller
 
     public function getById(int $id)
     {
-        $modal = modalservicios::where('id_modalservicio', $id)->first();
+        $modal = modalservicios::with('producto:id_producto,nombre')
+            ->where('id_modalservicio', $id)
+            ->first();
 
         if (! $modal) {
             return response()->json(['error' => 'Modal no encontrado'], 404);
