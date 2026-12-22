@@ -21,11 +21,10 @@ class modalservicios extends Model
 
     public $timestamps = false;
 
-    // COMENTADO HASTA QUE LA TABLA PRODUCTOS SE USE
-    // public function producto()
-    // {
-    //     return $this->belongsTo(Producto::class, 'id_producto');
-    // }
+    public function producto()
+{
+    return $this->belongsTo(Productos::class, 'id_producto', 'id_producto');
+}
 
     public function watModal()
     {
