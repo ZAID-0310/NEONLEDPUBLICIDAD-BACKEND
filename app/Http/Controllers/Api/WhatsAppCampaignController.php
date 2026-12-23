@@ -94,7 +94,7 @@ class WhatsAppCampaignController extends Controller
                 ], 404);
             }
 
-            $destinatarios = $this->getDestinatariosByProducto($idProducto);
+            $destinatarios = $this->getRegisteredRecipients(); // Usa todos los clientes registrados, no solo los asociados al producto.
             if ($destinatarios->isEmpty()) {
                 return response()->json([
                     'success' => false,
@@ -185,7 +185,7 @@ class WhatsAppCampaignController extends Controller
         }
 
         try {
-            $destinatarios = $this->getDestinatariosByProducto((int)$campania->id_servicio);
+            $destinatarios = $this->getRegisteredRecipients(); // Recalcula la lista general al iniciar la campaña.
             if ($destinatarios->isEmpty()) {
                 return response()->json([
                     'success' => false,
@@ -361,7 +361,6 @@ class WhatsAppCampaignController extends Controller
         try {
             $recipients = [];
 
-            // If service or id_servicio provided, load recipients from modalservicios
             $idProducto = null;
             $service    = null;
             if ($request->filled('service')) {
@@ -372,16 +371,7 @@ class WhatsAppCampaignController extends Controller
             }
 
             if ($idProducto) {
-                $destinatarios = DB::table('modalservicios')
-                    ->where('id_producto', $idProducto)
-                    ->where('estado', 1)
-                    ->select('id_modalservicio', 'nombre', 'telefono')
-                    ->orderByDesc('id_modalservicio')
-                    ->get()
-                    ->unique('telefono')
-                    ->values();
-
-                $recipients = $destinatarios->toArray();
+                $recipients = $this->getRegisteredRecipients()->toArray(); // El servicio clasifica la campaña; no filtra los destinatarios.
             } elseif ($request->filled('recipients')) {
                 $recipients = $request->input('recipients');
             } else {
@@ -505,16 +495,21 @@ class WhatsAppCampaignController extends Controller
         return $res['url'];
     }
 
-    private function getDestinatariosByProducto(int $idProducto)
+    private function getRegisteredRecipients()
     {
-        return DB::table('modalservicios')
-            ->where('id_producto', $idProducto)
-            ->where('estado', 1)
-            ->select('id_modalservicio', 'nombre', 'telefono', 'id_producto')
-            ->orderByDesc('id_modalservicio')
+        return DB::table('clientes') // Usa la tabla general de clientes registrados.
+            ->whereNotNull('telefono') // Solo considera clientes que pueden recibir mensajes.
+            ->select('id as id_modalservicio', 'nombre', 'apellido', 'telefono') // Mantiene el identificador esperado por los lotes de WhatsApp.
+            ->orderByDesc('id') // Prioriza el registro más reciente si se repite un teléfono.
             ->get()
-            ->unique('telefono')
-            ->values();
+            ->filter(fn ($cliente) => trim((string)$cliente->telefono) !== '') // Descarta teléfonos vacíos o con espacios.
+            ->map(fn ($cliente) => [
+                'id_modalservicio' => $cliente->id_modalservicio, // El lote reutiliza este campo como ID del destinatario.
+                'nombre'           => trim($cliente->nombre . ' ' . $cliente->apellido), // Conserva el nombre completo.
+                'telefono'         => trim($cliente->telefono), // Quita espacios accidentales antes del envío.
+            ])
+            ->unique('telefono') // Evita enviar más de una vez al mismo número.
+            ->values(); // Reindexa la colección para crear los lotes.
     }
 
     private function resolveServiceToProducto(string $service): ?int
@@ -529,7 +524,7 @@ class WhatsAppCampaignController extends Controller
             return null;
         }
 
-        $destinatarios = $this->getDestinatariosByProducto($idProducto);
+        $destinatarios = $this->getRegisteredRecipients(); // Mantiene el conteo de la vista previa alineado con los envíos.
         $total         = $destinatarios->count();
         $dailyLimit    = (int)config('whatsapp.daily_limit', 50);
 
