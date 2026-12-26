@@ -22,7 +22,9 @@ class ModalesController extends Controller
         $perPage = (int) $request->query('per_page', 4);
         $perPage = max(1, min($perPage, 100));
 
-        $modals = modalservicios::orderBy('id_modalservicio', 'asc')->paginate($perPage);
+        $modals = modalservicios::with('producto:id_producto,nombre')
+            ->orderBy('id_modalservicio', 'asc')
+            ->paginate($perPage);
 
         return response()->json($modals, 200);
     }
@@ -141,7 +143,9 @@ class ModalesController extends Controller
 
     public function getById(int $id)
     {
-        $modal = modalservicios::where('id_modalservicio', $id)->first();
+        $modal = modalservicios::with('producto:id_producto,nombre')
+            ->where('id_modalservicio', $id)
+            ->first();
 
         if (! $modal) {
             return response()->json(['error' => 'Modal no encontrado'], 404);
